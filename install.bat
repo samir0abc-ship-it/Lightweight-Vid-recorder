@@ -2,7 +2,7 @@
 rem Makes a private Python environment in this folder and installs the libraries.
 cd /d "%~dp0"
 py -3 --version >nul 2>&1 || (
-  echo Python nahi mila. python.org se Python 3.12 ya naya 64-bit version install karo,
+  echo Python nahi mila. python.org se Python 3.12, 3.13 ya 3.14 (64-bit) install karo,
   echo phir ye file dobara chalao.
   pause
   exit /b 1
@@ -15,6 +15,6 @@ pause
 exit /b 0
 :failed
 echo.
-echo Install poora nahi hua. Upar ka error dekho. Python 3.12 ya naya, 64-bit chahiye.
+echo Install poora nahi hua. Upar ka error dekho. Python 3.12, 3.13 ya 3.14 (64-bit) chahiye.
 pause
 exit /b 1

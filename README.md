@@ -18,7 +18,7 @@ recording laggy aur atak kar aati ho.
 
 Windows 10 ya 11, 64-bit.
 
-1. [Python](https://www.python.org/downloads/windows/) 3.12 ya naya (64-bit) install karo.
+1. [Python](https://www.python.org/downloads/windows/) 3.12, 3.13 ya 3.14 (64-bit) install karo.
 2. Ye repo download karke `install.bat` chalao. Ek hi baar karna hai.
 3. Ab se `start.bat` par double click karo.
 
