@@ -13,13 +13,13 @@ import numpy as np
 from . import winapi as api
 from .audio import AudioInput
 from .capture import open_source
-from .cursor import Pointer, PointerReader
+from .cursor import PointerReader
 from .encoder import Writer, pick, wrap
 
 log = logging.getLogger(__name__)
 
-SLOTS = 5               # one on show, one being filled, the rest waiting
-WAITING = 3             # frames that may wait for the encoder before we skip
+SLOTS = 5               # newest, being filled, last written, and the ones waiting
+WAITING = 2             # frames that may wait for the encoder before we skip
 LOW_DISK = 300 * 1048576
 
 
@@ -130,7 +130,7 @@ class Recorder:
         s = self.settings
         if shutil.disk_usage(os.path.dirname(self.path)).free < LOW_DISK:
             raise RuntimeError("Disk mein jagah bahut kam hai")
-        choice = pick(*self.out_size, s.fps, s.quality, s.force_cpu)
+        choice, stills = pick(*self.out_size, s.fps, s.quality, s.force_cpu)
         self.encoder_name = choice.label
         self.hardware = choice.hardware
         if s.system_audio or s.mic is not None:
@@ -147,7 +147,7 @@ class Recorder:
                 raise RuntimeError(self.error)
             if self.audio:
                 self.audio.ready.wait(6)
-            self.writer = Writer(self.path, choice, (self.width, self.height),
+            self.writer = Writer(self.path, choice, stills, (self.width, self.height),
                                  self.out_size, s.fps, bool(self.audio))
         except Exception:
             self.stopping.set()
@@ -195,6 +195,7 @@ class Recorder:
             "encoder": self.encoder_name,
             "source": self.source_name,
             "written": self.written,
+            "encoded": self.writer.encoded if self.writer else 0,
             "captured": self.captured,
             "dropped": self.dropped,
             "drop_percent": 100 * self.dropped / max(self.clock.now() * self.settings.fps, 1),
@@ -285,7 +286,7 @@ class Recorder:
     def _write_all(self):
         fps, clock, writer = self.settings.fps, self.clock, self.writer
         following = 0           # index of the next video frame
-        yuv = None
+        shown = None            # the slot whose picture is on show
         last_check = 0.0
 
         def repeat(upto):
@@ -297,33 +298,32 @@ class Recorder:
                     self.skipped += upto - following
                     following = upto
                     return
-                writer.write_video(yuv, following)
+                writer.write_repeat(following)
                 following += 1
                 self.written += 1
 
         while True:
             ending = self.stopping.is_set()
             try:
-                item = self.queue.get(timeout=0 if ending else 0.1)
+                item = self.queue.get(timeout=0 if ending else 0.25)
             except queue.Empty:
                 item = None
             begin = time.perf_counter()
             if item is not None:
                 tick, slot, pointer = item
-                saved = pointer.draw(slot.pixels) if pointer else None
-                fresh = writer.to_yuv(slot.frame)
-                if saved:
-                    Pointer.restore(saved)
-                self.pool.drop(slot)
-                if yuv is None:
-                    tick = 0
+                if shown is not None:
+                    repeat(tick)            # the old picture, up to this moment
+                different = writer.show(slot, shown, pointer)
+                if shown is not None:
+                    self.pool.drop(shown)
+                shown = slot
+                if different:
+                    writer.write_picture(following)
                 else:
-                    repeat(tick)
-                yuv = fresh
-                writer.write_video(yuv, following)
+                    writer.write_repeat(following)
                 following += 1
                 self.written += 1
-            elif yuv is not None and not ending:
+            elif shown is not None and not ending:
                 # Nothing moved. Stay a little behind, since a frame for the
                 # latest ticks may still be on its way.
                 repeat(int((clock.now() - 0.1) * fps))
@@ -337,7 +337,7 @@ class Recorder:
             if begin - last_check > 5:
                 last_check = begin
                 self._check_disk()
-        if yuv is not None:
+        if shown is not None:
             repeat(max(int(clock.now() * fps), 1))
         if self.audio:
             block = self.audio.mixer.read(clock.now(), final=True)

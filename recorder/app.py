@@ -19,15 +19,17 @@ from . import winapi as api
 
 log = logging.getLogger(__name__)
 
-HOME = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "HalkaRecorder")
+HOME = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "LiteReco")
 CONFIG = os.path.join(HOME, "settings.json")
+# Where version 1, which had another name, kept its settings. Only ever read.
+OLD_CONFIG = os.path.join(os.path.dirname(HOME), "HalkaRecorder", "settings.json")
 
 BG, PANEL, LINE = "#16181d", "#20242c", "#343a46"
 TEXT, DIM = "#eceff4", "#9aa3b2"
 RED, GREEN, AMBER, BLUE = "#e5484d", "#3fb67f", "#e2a336", "#5b9bf3"
 
-SIZES = {"Auto (1080p tak)": 1080, "720p (sabse halka)": 720, "Screen jitna": 0}
-RATES = {"30 fps": 30, "24 fps": 24, "60 fps": 60}
+SIZES = {"Auto (1080p tak)": 1080, "720p (chhoti file)": 720, "Screen jitna": 0}
+RATES = {"30 fps": 30, "15 fps (sabse halka)": 15, "24 fps": 24, "60 fps": 60}
 LOOKS = {"Normal": "normal", "Chhoti file": "small", "Sabse saaf": "best"}
 MIC_OFF, MIC_DEFAULT = "Mic band", "Windows wala mic"
 PICK_AREA = "Area chuno…"
@@ -39,13 +41,18 @@ DEFAULTS = {"size": "Auto (1080p tak)", "fps": "30 fps", "quality": "Normal",
 
 def load_config():
     cfg = dict(DEFAULTS)
+    old = not os.path.exists(CONFIG) and os.path.exists(OLD_CONFIG)
     try:
-        with open(CONFIG, encoding="utf-8") as f:
+        with open(OLD_CONFIG if old else CONFIG, encoding="utf-8") as f:
             saved = json.load(f)
         cfg.update({k: v for k, v in saved.items()
                     if k in DEFAULTS and type(v) is type(DEFAULTS[k])})
     except (OSError, ValueError, AttributeError):
         pass
+    if old and os.path.basename(os.path.normpath(cfg["folder"])) == "Halka Recorder":
+        cfg["folder"] = ""          # the old default, so use the new one
+    if cfg["size"].startswith("720p"):
+        cfg["size"] = "720p (chhoti file)"      # its label has changed once
     for key, table in (("size", SIZES), ("fps", RATES), ("quality", LOOKS)):
         if cfg[key] not in table:
             cfg[key] = DEFAULTS[key]
@@ -198,6 +205,8 @@ class App:
         st.configure("Card.TFrame", background=PANEL)
         st.configure("Card.TLabel", background=PANEL, foreground=DIM)
         st.configure("Dim.TLabel", background=BG, foreground=DIM, font=("Segoe UI", 9))
+        st.configure("Name.TLabel", background=BG, foreground=DIM,
+                     font=("Segoe UI", 10, "bold"))
         st.configure("Time.TLabel", background=BG, font=("Segoe UI", 30, "bold"))
         st.configure("TCombobox", fieldbackground=BG, background=LINE, foreground=TEXT,
                      arrowcolor=TEXT, bordercolor=LINE, lightcolor=BG, darkcolor=BG,
@@ -224,6 +233,7 @@ class App:
         p = self.px
         main = ttk.Frame(self.root, padding=(p(18), p(12), p(18), p(12)))
         main.pack()
+        ttk.Label(main, text=APP_NAME, style="Name.TLabel", anchor="center").pack(fill="x")
         self.time = ttk.Label(main, text="00:00", style="Time.TLabel", anchor="center")
         self.time.pack(fill="x")
         self.state_text = tk.Label(main, bg=BG, fg=DIM, font=("Segoe UI", 10),
@@ -401,8 +411,8 @@ class App:
             from .encoder import pick
             m = self.monitors[0] if getattr(self, "monitors", None) else api.list_monitors()[0]
             size = engine.fit(m.width, m.height, SIZES[self.cfg["size"]])
-            choice = pick(*size, RATES[self.cfg["fps"]], LOOKS[self.cfg["quality"]],
-                          self.cfg["force_cpu"])
+            choice, _ = pick(*size, RATES[self.cfg["fps"]], LOOKS[self.cfg["quality"]],
+                             self.cfg["force_cpu"])
             try:
                 import dxcam  # noqa: F401
             except Exception as exc:
@@ -442,7 +452,7 @@ class App:
             force_gdi=cfg["force_gdi"])
         try:
             if testing:
-                path = os.path.join(tempfile.gettempdir(), f"halka-test-{os.getpid()}.mp4")
+                path = os.path.join(tempfile.gettempdir(), f"litereco-test-{os.getpid()}.mp4")
             else:
                 os.makedirs(cfg["folder"], exist_ok=True)
                 stem = os.path.join(cfg["folder"],
@@ -540,9 +550,9 @@ class App:
         if smooth and light:
             verdict, color = "Test pass: recording smooth chalegi.", GREEN
         elif smooth:
-            verdict, color = "Smooth hai, par CPU zyada lag raha hai. 720p chuno.", AMBER
+            verdict, color = "Smooth hai, par CPU zyada lag raha hai. 15 fps chuno.", AMBER
         else:
-            verdict, color = "Kuchh frame chhoot rahe hain. 720p aur 30 fps chuno.", AMBER
+            verdict, color = "Kuchh frame chhoot rahe hain. 15 fps ya chhota area chuno.", AMBER
         self.say(verdict, color)
         messagebox.showinfo("10 second ka test", parent=self.root, message=(
             f"{verdict}\n\n"
@@ -649,10 +659,10 @@ def main():
     logging.getLogger("comtypes").setLevel(logging.WARNING)
     log.info("%s %s", APP_NAME, VERSION)
     api.set_dpi_aware()
-    lock = api.first_instance("HalkaRecorderOnce")
+    lock = api.first_instance("LiteRecoOnce")
     if lock is None:
         root = tk.Tk()
         root.withdraw()
-        messagebox.showinfo(APP_NAME, "Recorder pehle se khula hai.")
+        messagebox.showinfo(APP_NAME, f"{APP_NAME} pehle se khula hai.")
         return
     App().run()

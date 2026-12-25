@@ -8,7 +8,6 @@ from dataclasses import dataclass
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-winmm = ctypes.WinDLL("winmm")
 shell32 = ctypes.WinDLL("shell32")
 
 
@@ -196,7 +195,6 @@ def boost_process(on, software_encoder=False):
         pass
     # ES_CONTINUOUS, plus system and display required while recording
     kernel32.SetThreadExecutionState(0x80000000 | (0x3 if on else 0))
-    (winmm.timeBeginPeriod if on else winmm.timeEndPeriod)(1)
 
 
 def raise_thread_priority():

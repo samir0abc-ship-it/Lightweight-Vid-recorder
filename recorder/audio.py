@@ -304,7 +304,7 @@ class AudioInput(threading.Thread):
 
         self.streams.append(self.pa.open(
             format=pa.paFloat32, channels=channels, rate=rate, input=True,
-            input_device_index=device["index"], frames_per_buffer=rate // 40,
+            input_device_index=device["index"], frames_per_buffer=rate // 20,
             stream_callback=heard))
         track.last_seen = time.perf_counter()
         self.watched.append(track)
@@ -313,7 +313,7 @@ class AudioInput(threading.Thread):
     def _keep_awake(self, pa, speaker):
         """Play silence, so that Windows keeps sending PC sound without gaps."""
         rate, channels = int(speaker["defaultSampleRate"]), speaker["maxOutputChannels"]
-        block = rate // 10
+        block = rate // 5
         silence = bytes(block * channels * 4)
 
         def silent(_data, frames, _time, _status):

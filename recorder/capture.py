@@ -7,6 +7,7 @@ import time
 import numpy as np
 
 from . import winapi as api
+from .compare import memcmp
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ class GdiSource:
         api.gdi32.GdiFlush()
         if self.last is None:
             self.last = self.pixels.copy()
-        elif np.array_equal(self.last, self.pixels):
+        elif not memcmp(self.last.ctypes.data, self.pixels.ctypes.data, self.last.nbytes):
             return False
         else:
             np.copyto(self.last, self.pixels)
@@ -72,6 +73,27 @@ class DxcamSource:
             log.warning("dxcam sees %s, Windows says %dx%d", self.screen_size,
                         monitor.width, monitor.height)
         self.into = getattr(self.cam, "_grab_into", None)
+        self.seen = None        # the duplicator that gave us its first picture
+        self._skip_pointer_moves()
+
+    def _skip_pointer_moves(self):
+        """dxcam copies the whole screen when only the pointer moved. We draw the
+        pointer ourselves, so such an update is no news and needs no copy."""
+        acquire = getattr(self.cam, "_acquire_new_frame", None)
+        if acquire is None:
+            return
+
+        def only_news(wait_for_frame=False):
+            if not acquire(wait_for_frame=wait_for_frame):
+                return False
+            now = self.cam._duplicator
+            if self.seen is now and getattr(now, "accumulated_frames", 1) == 0:
+                now.release_frame()
+                return False
+            self.seen = now
+            return True
+
+        self.cam._acquire_new_frame = only_news
 
     @staticmethod
     def _find(dxcam, device_name):

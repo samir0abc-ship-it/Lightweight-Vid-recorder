@@ -5,4 +5,4 @@ if not exist .venv\Scripts\pythonw.exe (
   pause
   exit /b 1
 )
-start "" .venv\Scripts\pythonw.exe halka_recorder.pyw
+start "" .venv\Scripts\pythonw.exe LiteReco.pyw
